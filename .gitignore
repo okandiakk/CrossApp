@@ -485,3 +485,8 @@ $RECYCLE.BIN/
 publish-selfcontained/
 publish-trimmed/
 publish-singlefile/
+
+
+*.db
+*.db-shm
+*.db-wal

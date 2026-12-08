@@ -168,6 +168,20 @@ SaveBookRequest: { "isbn", "title", "author", "year" }. Відповідь BookR
 Валідація: FluentValidation + ValidationFilter (AddEndpointFilter); DomainException -> 409 через DomainExceptionHandler.
 Інтеграційні тести: dotnet test (tests/Api.Tests, WebApplicationFactory<Program>).
 
+## База даних (lab11)
+
+SQLite, файл src/Api/data/app.db (не в git). Ключ конфігурації: ConnectionStrings:AppDb (за замовчуванням "Data Source=data/app.db";
+відносний шлях рахується від каталогу застосунку, каталог створюється автоматично).
+Проєкти: Core (домен, без EF) <- Infrastructure (EF Core + SQLite) <- Api.
+
+Міграції (запускати з кореня репозиторію):
+  dotnet ef migrations add <Назва> --project src/Infrastructure --startup-project src/Api
+  dotnet ef database update --project src/Infrastructure --startup-project src/Api
+  dotnet ef migrations list | migrations script | migrations remove
+У Development Api сам застосовує міграції й засіває тестові дані (Database:MigrateOnStartup, Database:Seed); у Production лише командою database update.
+
+Скинути БД: зупинити Api, Remove-Item src\Api\data\app.db*, потім dotnet ef database update (або просто запустити Api у Development).
+
 \## Запуск
 
 dotnet build

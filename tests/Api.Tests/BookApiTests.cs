@@ -8,21 +8,24 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.AspNetCore.Hosting;
 
 namespace Api.Tests;
 
 public class BookApiTests
 {
-    // Кожен тест отримує власний екземпляр API з порожніми сховищами: тести не залежать від SampleData і одне від одного.
     private static WebApplicationFactory<Program> CreateFactory() =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing"); // не Development: без Migrate, засіву й Scalar
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IBookStore>();
                 services.RemoveAll<IBookCopyStore>();
                 services.AddSingleton<IBookStore>(new InMemoryBookStore());
                 services.AddSingleton<IBookCopyStore>(new InMemoryBookCopyStore());
-            }));
+            });
+        });
 
     private static SaveBookRequest Request(string isbn = "978-966-03-1234-5", string title = "Кобзар") =>
         new(isbn, title, "Тарас Шевченко", 1840);

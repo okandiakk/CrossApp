@@ -8,6 +8,10 @@ using Core.Abstractions;
 using Core.Storage;
 using FluentValidation;
 using Scalar.AspNetCore;
+using Infrastructure;
+using Infrastructure.Persistence;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;    
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,10 +23,34 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>(); // DomainException -> 409; решта -> 500
 
 builder.Services.AddSingleton<IValidator<SaveBookRequest>, SaveBookRequestValidator>();
-builder.Services.AddSingleton<IBookStore>(new InMemoryBookStore(SampleData.Books()));
-builder.Services.AddSingleton<IBookCopyStore>(new InMemoryBookCopyStore(SampleData.ReportCopies()));
+// --- база даних SQLite (лаба 11) ---
+string rawConnection = builder.Configuration.GetConnectionString("AppDb") ?? "Data Source=data/app.db";
+var csb = new SqliteConnectionStringBuilder(rawConnection) { ForeignKeys = true };
+if (!Path.IsPathRooted(csb.DataSource))
+{
+    // відносний шлях завжди від каталогу застосунку, а не від поточного каталогу
+    string full = Path.Combine(builder.Environment.ContentRootPath, csb.DataSource);
+    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+    csb.DataSource = full;
+}
+
+builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(csb.ConnectionString)); // Scoped за замовчуванням
+builder.Services.AddScoped<IBookStore, EfBookStore>();
+builder.Services.AddScoped<IBookCopyStore, EfBookCopyStore>();
 
 WebApplication app = builder.Build();
+
+// У Development схема й початкові дані з'являються самі; у Production лише командою dotnet ef database update.
+bool migrate = builder.Configuration.GetValue("Database:MigrateOnStartup", app.Environment.IsDevelopment());
+bool seed = builder.Configuration.GetValue("Database:Seed", app.Environment.IsDevelopment());
+if (migrate)
+{
+    using IServiceScope scope = app.Services.CreateScope();
+    AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();          // застосовує міграції, а не EnsureCreated
+    if (seed)
+        DatabaseSeeder.Seed(db);
+}
 
 
 app.Use(async (context, next) =>
