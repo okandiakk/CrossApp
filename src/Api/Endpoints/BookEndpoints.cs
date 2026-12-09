@@ -1,5 +1,5 @@
 ﻿using System.Security.Cryptography;
-using Api.Contracts;
+using Library.Contracts;
 using Api.Validation;
 using Core.Abstractions;
 using Core.Domain;
@@ -17,7 +17,7 @@ public static class BookEndpoints
         RouteGroupBuilder group = app.MapGroup("/api/books").WithTags("Books");
 
         group.MapGet("/", Results<Ok<PagedResponse<BookResponse>>, ValidationProblem>
-            (string? author, string? search, string? page, string? pageSize, IBookStore books, IBookCopyStore copies) =>
+            (string? author, string? search, string? sort, string? page, string? pageSize, IBookStore books, IBookCopyStore copies) => // ← sort
         {
             var errors = new Dictionary<string, string[]>();
 
@@ -44,11 +44,16 @@ public static class BookEndpoints
             if (!string.IsNullOrWhiteSpace(search))
                 query = query.Where(b => Matches(b, search));
 
-            // Детермінований порядок (другий ключ id), щоб сторінки не «пливли» між запитами.
-            List<Book> filtered = query
-                .OrderBy(b => b.Title, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(b => b.Id, StringComparer.Ordinal)
-                .ToList();
+            // ← sort: сортування за параметром; другий ключ id лишається, щоб сторінки не «пливли» між запитами.
+            IOrderedEnumerable<Book> ordered = sort?.ToLowerInvariant() switch
+            {
+                "title_desc" => query.OrderByDescending(b => b.Title, StringComparer.OrdinalIgnoreCase),
+                "year"       => query.OrderBy(b => b.Year),
+                "year_desc"  => query.OrderByDescending(b => b.Year),
+                "author"     => query.OrderBy(b => b.Author ?? "", StringComparer.OrdinalIgnoreCase),
+                _            => query.OrderBy(b => b.Title, StringComparer.OrdinalIgnoreCase) // "title" і невідомі значення
+            };
+            List<Book> filtered = ordered.ThenBy(b => b.Id, StringComparer.Ordinal).ToList();
 
             int skip = (int)Math.Min((long)(pageNumber - 1) * size, filtered.Count); // без переповнення
             List<BookResponse> items = filtered.Skip(skip).Take(size).Select(b => b.ToResponse(copies)).ToList();

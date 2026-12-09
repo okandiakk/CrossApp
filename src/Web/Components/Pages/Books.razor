@@ -1,13 +1,28 @@
 ﻿@page "/books"
 @rendermode InteractiveServer
+@implements IDisposable
 @inject Web.Services.BooksApiClient Api
 
 <h1>Видання</h1>
 <a class="btn btn-primary mb-3" href="/books/new">Додати</a>
 
-<div class="input-group mb-3" style="max-width:420px">
-    <input class="form-control" placeholder="Автор" @bind="author" @bind:event="oninput" />
-    <button class="btn btn-outline-secondary" @onclick="LoadAsync">Шукати</button>
+<div class="row g-2 mb-3" style="max-width:640px">
+    <div class="col">
+        <input class="form-control" placeholder="Пошук (назва, автор, ISBN)"
+               @bind="search" @bind:event="oninput" @onkeyup="OnSearchKey" />
+    </div>
+    <div class="col-auto">
+        <select class="form-select" @bind="sort" @bind:after="LoadAsync">
+            <option value="">За назвою</option>
+            <option value="title_desc">Назва ↓</option>
+            <option value="year">Рік ↑</option>
+            <option value="year_desc">Рік ↓</option>
+            <option value="author">Автор</option>
+        </select>
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-outline-secondary" @onclick="LoadAsync">Шукати</button>
+    </div>
 </div>
 
 @if (error is not null) { <div class="alert alert-danger">@error</div> }
@@ -22,7 +37,20 @@ else
         {
             <tr>
                 <td>@b.Isbn</td><td>@b.Title</td><td>@b.Author</td><td>@b.Year</td><td>@b.Copies</td>
-                <td><a href="@($"/books/{b.Id}")">Редагувати</a></td>
+                <td>
+                    <a href="@($"/books/{b.Id}")">Редагувати</a>
+                    @if (confirmId == b.Id)
+                    {
+                        <span class="ms-2">Видалити «@b.Title»?
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteAsync(b.Id)">Так</button>
+                            <button class="btn btn-sm btn-secondary" @onclick="() => confirmId = null">Ні</button>
+                        </span>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-danger ms-2" @onclick="() => confirmId = b.Id">Видалити</button>
+                    }
+                </td>
             </tr>
         }
         </tbody>
@@ -32,14 +60,34 @@ else
 @code {
     private List<Web.Contracts.BookModel>? items;
     private string? error;
-    private string? author;
+    private string? search, sort;
+    private string? confirmId;
+    private CancellationTokenSource? cts;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
     private async Task LoadAsync()
     {
+        cts?.Cancel();                                  // попередній запит уже не потрібен
+        var current = cts = new CancellationTokenSource();
         error = null; items = null;
-        try { items = await Api.ListAsync(author); }
+        try { items = await Api.ListAsync(search, sort, current.Token); }
+        catch (OperationCanceledException) when (current.IsCancellationRequested) { }
         catch (HttpRequestException) { error = "Api недоступний. Перевірте, чи запущено src/Api."; }
+    }
+
+    public void Dispose() => cts?.Cancel();              // пішли зі сторінки
+
+    private async Task OnSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await LoadAsync();
+    }
+
+    private async Task DeleteAsync(string id)
+    {
+        var result = await Api.DeleteAsync(id);
+        confirmId = null;
+        if (result.Ok) items?.RemoveAll(x => x.Id == id);   // список оновлено без перезавантаження
+        else error = result.Message;
     }
 }

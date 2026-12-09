@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @using System.ComponentModel.DataAnnotations
 @using Web.Contracts
+@implements IDisposable
 @inject Web.Services.BooksApiClient Api
 @inject NavigationManager Nav
 
@@ -40,17 +41,29 @@ else
     private ValidationMessageStore store = default!;
     private string? loadError, formError;
     private bool saving;
+    private CancellationTokenSource? cts;
 
     protected override async Task OnParametersSetAsync()
     {
+        cts?.Cancel();
+        var current = cts = new CancellationTokenSource();
         loadError = null; formError = null; model = null;
         try
         {
-            model = IsNew ? new BookModel() : await Api.GetAsync(Id!);
+            model = IsNew ? new BookModel() : await Api.GetAsync(Id!, current.Token);
             if (model is null) { loadError = "Запис не знайдено."; return; }
             editContext = new EditContext(model);
             store = new ValidationMessageStore(editContext);
+            // Серверні помилки треба прибирати самим, інакше форма лишається невалідною
+            // і повторне "Зберегти" не викликає OnValidSubmit.
+            editContext.OnValidationRequested += (_, _) => store.Clear();
+            editContext.OnFieldChanged += (_, e) =>
+            {
+                store.Clear(e.FieldIdentifier);
+                editContext.NotifyValidationStateChanged();
+            };
         }
+        catch (OperationCanceledException) when (current.IsCancellationRequested) { }
         catch (HttpRequestException) { loadError = "Api недоступний. Перевірте, чи запущено src/Api."; }
     }
 
@@ -72,4 +85,6 @@ else
             }
         editContext.NotifyValidationStateChanged();
     }
+
+    public void Dispose() => cts?.Cancel();
 }

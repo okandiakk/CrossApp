@@ -1,9 +1,8 @@
 ﻿using Core.Abstractions;
 using Core.Domain;
+using Library.Contracts;
 
-namespace Api.Contracts;
-
-public sealed record BookResponse(string Id, string Isbn, string Title, string? Author, int Year, int Copies);
+namespace Api.Endpoints;
 
 public static class BookMapping
 {

@@ -182,12 +182,48 @@ SQLite, файл src/Api/data/app.db (не в git). Ключ конфігура�
 
 Скинути БД: зупинити Api, Remove-Item src\Api\data\app.db*, потім dotnet ef database update (або просто запустити Api у Development).
 
-## WEB (lab12)
+## Blazor-клієнт (lab12)
 
-dotnet run --project src/Api --urls http://localhost:5080
+src/Web це Blazor Web App у режимі Interactive Server (глобально, `@rendermode InteractiveServer`).
+C#-код компонентів виконується на сервері Web, браузер отримує зміни інтерфейсу через SignalR.
+Web не має посилання на Infrastructure і не знає рядка підключення: дані лише через HTTP API.
 
-dotnet run --project src/Web --urls http://localhost:5090
+Запуск (два термінали з кореня репозиторію):
 
+    dotnet run --project src/Api --urls http://localhost:5080
+    dotnet run --project src/Web --urls http://localhost:5090
+
+Список видань: http://localhost:5090/books
+
+| Ключ | Де | Значення за замовчуванням | Призначення |
+|---|---|---|---|
+| Api:BaseUrl | src/Web/appsettings.json | http://localhost:5080 | адреса Api |
+| Cors:WebOrigin | src/Api/appsettings.json | http://localhost:5090 | дозволений origin для CORS |
+
+| Сторінка | Маршрут UI | Виклик Api | Коди відповіді |
+|---|---|---|---|
+| Список, пошук, сортування | /books | GET /api/books?pageSize=50&search=&sort= | 200 |
+| Видалення з підтвердженням | /books | DELETE /api/books/{id} | 204, 404 |
+| Створення | /books/new | POST /api/books | 201, 400, 409 |
+| Відкриття на редагування | /books/{id} | GET /api/books/{id} | 200, 404 |
+| Збереження змін | /books/{id} | PUT /api/books/{id} | 200, 400, 404, 409 |
+
+**CORS.** Браузер не дає коду зі сторінки одного origin прочитати відповідь з іншого, якщо сервер цього не дозволив
+(а запити з JSON-тілом, PUT і DELETE блокує ще на preflight). Політика "web" потрібна клієнту Blazor WebAssembly.
+У режимі Interactive Server запит до Api робить сервер Web, тому CORS на нього не діє.
+
+**Помилки.** 400: повідомлення біля полів форми; 409: загальне повідомлення; 404: "Запис не знайдено";
+зупинений Api: "Api недоступний. Перевірте, чи запущено src/Api."
+
+**Додаткові завдання.**
+- Видалення з підтвердженням без перезавантаження сторінки.
+- Пошук і сортування на боці Api: search, sort = title | title_desc | year | year_desc | author.
+- Спільний проєкт src/Contracts (BookResponse, SaveBookRequest, PagedResponse). Плюс: контракт описаний один раз,
+  розбіжність видно при компіляції. Мінус: Api і Web зв'язані спільною збіркою і мають оновлюватися разом.
+  Домену в Contracts немає, мапінг Book -> BookResponse лишається в Api.
+- CancellationTokenSource: попередній запит скасовується при новому пошуку та при переході зі сторінки.
+
+![Список видань](docs/lab12-books.png)
 
 \## Запуск
 
