@@ -1,0 +1,75 @@
+﻿@page "/books/new"
+@page "/books/{Id}"
+@rendermode InteractiveServer
+@using System.ComponentModel.DataAnnotations
+@using Web.Contracts
+@inject Web.Services.BooksApiClient Api
+@inject NavigationManager Nav
+
+<h1>@(IsNew ? "Нове видання" : "Редагування")</h1>
+
+@if (loadError is not null) { <div class="alert alert-danger">@loadError</div> <a href="/books">До списку</a> }
+else if (model is null) { <p><em>Завантаження…</em></p> }
+else
+{
+    @if (formError is not null) { <div class="alert alert-danger">@formError</div> }
+    <EditForm EditContext="editContext" OnValidSubmit="SaveAsync" FormName="book">
+        <DataAnnotationsValidator />
+        <div class="mb-2"><label>ISBN</label>
+            <InputText class="form-control" @bind-Value="model.Isbn" />
+            <ValidationMessage For="() => model.Isbn" /></div>
+        <div class="mb-2"><label>Назва</label>
+            <InputText class="form-control" @bind-Value="model.Title" />
+            <ValidationMessage For="() => model.Title" /></div>
+        <div class="mb-2"><label>Автор</label>
+            <InputText class="form-control" @bind-Value="model.Author" />
+            <ValidationMessage For="() => model.Author" /></div>
+        <div class="mb-3"><label>Рік</label>
+            <InputNumber class="form-control" @bind-Value="model.Year" />
+            <ValidationMessage For="() => model.Year" /></div>
+        <button class="btn btn-primary" type="submit" disabled="@saving">Зберегти</button>
+        <a class="btn btn-link" href="/books">Скасувати</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    private bool IsNew => string.IsNullOrEmpty(Id);
+    private BookModel? model;
+    private EditContext editContext = default!;
+    private ValidationMessageStore store = default!;
+    private string? loadError, formError;
+    private bool saving;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loadError = null; formError = null; model = null;
+        try
+        {
+            model = IsNew ? new BookModel() : await Api.GetAsync(Id!);
+            if (model is null) { loadError = "Запис не знайдено."; return; }
+            editContext = new EditContext(model);
+            store = new ValidationMessageStore(editContext);
+        }
+        catch (HttpRequestException) { loadError = "Api недоступний. Перевірте, чи запущено src/Api."; }
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true; formError = null; store.Clear();
+        var result = IsNew ? await Api.CreateAsync(model!) : await Api.UpdateAsync(model!);
+        saving = false;
+        if (result.Ok) { Nav.NavigateTo("/books"); return; }
+
+        formError = result.Message;
+        if (result.Errors is not null)
+            foreach (var (key, messages) in result.Errors)
+            {
+                var prop = typeof(BookModel).GetProperties()
+                    .FirstOrDefault(p => string.Equals(p.Name, key, StringComparison.OrdinalIgnoreCase));
+                if (prop is null) continue;
+                foreach (var m in messages) store.Add(editContext.Field(prop.Name), m);
+            }
+        editContext.NotifyValidationStateChanged();
+    }
+}

@@ -1,0 +1,45 @@
+﻿@page "/books"
+@rendermode InteractiveServer
+@inject Web.Services.BooksApiClient Api
+
+<h1>Видання</h1>
+<a class="btn btn-primary mb-3" href="/books/new">Додати</a>
+
+<div class="input-group mb-3" style="max-width:420px">
+    <input class="form-control" placeholder="Автор" @bind="author" @bind:event="oninput" />
+    <button class="btn btn-outline-secondary" @onclick="LoadAsync">Шукати</button>
+</div>
+
+@if (error is not null) { <div class="alert alert-danger">@error</div> }
+else if (items is null) { <p><em>Завантаження…</em></p> }
+else if (items.Count == 0) { <p>Записів ще немає.</p> }
+else
+{
+    <table class="table">
+        <thead><tr><th>ISBN</th><th>Назва</th><th>Автор</th><th>Рік</th><th>Примірників</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var b in items)
+        {
+            <tr>
+                <td>@b.Isbn</td><td>@b.Title</td><td>@b.Author</td><td>@b.Year</td><td>@b.Copies</td>
+                <td><a href="@($"/books/{b.Id}")">Редагувати</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Web.Contracts.BookModel>? items;
+    private string? error;
+    private string? author;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        error = null; items = null;
+        try { items = await Api.ListAsync(author); }
+        catch (HttpRequestException) { error = "Api недоступний. Перевірте, чи запущено src/Api."; }
+    }
+}

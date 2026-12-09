@@ -11,7 +11,7 @@ using Scalar.AspNetCore;
 using Infrastructure;
 using Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;    
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +23,12 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>(); // DomainException -> 409; решта -> 500
 
 builder.Services.AddSingleton<IValidator<SaveBookRequest>, SaveBookRequestValidator>();
+
+// --- CORS (лаба 12): потрібен для браузерних клієнтів з іншим origin (Blazor WebAssembly) ---
+var webOrigin = builder.Configuration["Cors:WebOrigin"] ?? "http://localhost:5090";
+builder.Services.AddCors(o => o.AddPolicy("web", p =>
+    p.WithOrigins(webOrigin).AllowAnyHeader().AllowAnyMethod()));
+
 // --- база даних SQLite (лаба 11) ---
 string rawConnection = builder.Configuration.GetConnectionString("AppDb") ?? "Data Source=data/app.db";
 var csb = new SqliteConnectionStringBuilder(rawConnection) { ForeignKeys = true };
@@ -52,7 +58,6 @@ if (migrate)
         DatabaseSeeder.Seed(db);
 }
 
-
 app.Use(async (context, next) =>
 {
     try
@@ -74,6 +79,7 @@ app.Use(async (context, next) =>
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseCors("web");   // обов'язково до MapBooks()
 
 if (app.Environment.IsDevelopment())
 {

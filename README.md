@@ -182,6 +182,13 @@ SQLite, файл src/Api/data/app.db (не в git). Ключ конфігура�
 
 Скинути БД: зупинити Api, Remove-Item src\Api\data\app.db*, потім dotnet ef database update (або просто запустити Api у Development).
 
+## WEB (lab12)
+
+dotnet run --project src/Api --urls http://localhost:5080
+
+dotnet run --project src/Web --urls http://localhost:5090
+
+
 \## Запуск
 
 dotnet build
